@@ -455,7 +455,7 @@ ipcMain.handle('fs:getCategoryFiles', async (_, category: string) => {
     const videoExts = new Set([
       '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
       '.3gp', '.3g2', '.rmvb', '.rm', '.vob', '.ogv', '.mts', '.m2ts',
-      '.ts', '.mpg', '.mpeg', '.f4v', '.asf', '.divx', '.mxf', '.wtv'
+      '.mpg', '.mpeg', '.f4v', '.asf', '.divx', '.mxf', '.wtv'
     ])
     const audioExts = new Set([
       '.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a', '.wma', '.opus',

@@ -454,7 +454,8 @@ ipcMain.handle('fs:getCategoryFiles', async (_, category: string) => {
 
     const videoExts = new Set([
       '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
-      '.3gp', '.rmvb', '.vob', '.ogv', '.mts', '.m2ts', '.f4v', '.asf'
+      '.3gp', '.3g2', '.rmvb', '.rm', '.vob', '.ogv', '.mts', '.m2ts',
+      '.ts', '.mpg', '.mpeg', '.f4v', '.asf', '.divx', '.mxf', '.wtv'
     ])
     const audioExts = new Set([
       '.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a', '.wma', '.opus',
@@ -484,104 +485,141 @@ ipcMain.handle('fs:getCategoryFiles', async (_, category: string) => {
       targetExts = videoExts
     }
 
-    // Candidate root folders to search
-    const rootsToScan = new Set<string>()
+    const ignoredFolderNames = new Set([
+      'node_modules', '.git', '.vscode', 'appdata', '$recycle.bin',
+      'system volume information', '.gradle', '.cache', '.android',
+      'windows', 'program files', 'program files (x86)', 'programdata',
+      'windowsapps', 'recovery', 'ansel', 'msys64', 'perflogs',
+      'onedrivetemp', 'oem', '.antigravity-ide', '.copilot', '.gemini',
+      '.sbx-denybin', '__pycache__', '.venv', 'venv'
+    ])
+
+    // Candidate root folders to search across the entire user profile & all drives
+    const candidateRoots = new Set<string>()
+    candidateRoots.add(path.resolve(home))
+
     const commonUserDirs = ['Downloads', 'Videos', 'Music', 'Pictures', 'Desktop', 'Documents'] as const
     for (const sub of commonUserDirs) {
-      rootsToScan.add(path.join(home, sub))
-      rootsToScan.add(path.join(home, 'OneDrive', sub))
       try {
         const resolved = resolveUserPath(sub.toLowerCase() as any)
-        if (resolved) rootsToScan.add(resolved)
+        if (resolved) candidateRoots.add(path.resolve(resolved))
       } catch {}
     }
 
-    // Also check other mounted drive roots for media folders (e.g. D:\Videos, D:\Downloads, etc.)
     if (process.platform === 'win32') {
+      const publicDir = 'C:\\Users\\Public'
+      if (fs.existsSync(publicDir)) candidateRoots.add(publicDir)
+
+      // Scan non-system top-level folders on C:\ (e.g. C:\Movies, C:\Videos, C:\Games, etc.)
+      try {
+        const cEntries = await fs.promises.readdir('C:\\', { withFileTypes: true })
+        for (const entry of cEntries) {
+          if (!entry.isDirectory() || entry.isSymbolicLink()) continue
+          const lower = entry.name.toLowerCase()
+          if (lower === 'users' || ignoredFolderNames.has(lower) || entry.name.startsWith('.')) continue
+          candidateRoots.add(path.join('C:\\', entry.name))
+        }
+      } catch {}
+
+      // Scan entire mounted secondary drives (D:\, E:\, etc.)
       const letters = 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('')
       for (const l of letters) {
         const dPath = `${l}:\\`
         try {
           if (fs.existsSync(dPath)) {
-            for (const sub of ['Videos', 'Music', 'Pictures', 'Downloads', 'Movies', 'Media']) {
-              const extraDir = path.join(dPath, sub)
-              if (fs.existsSync(extraDir)) {
-                rootsToScan.add(extraDir)
-              }
-            }
+            candidateRoots.add(dPath)
           }
         } catch {}
       }
     }
 
-    const validRoots: string[] = []
-    for (const r of rootsToScan) {
+    // Filter to existing roots and remove nested child roots already covered by a parent root
+    const existingRoots = Array.from(candidateRoots).filter((r) => {
       try {
-        if (fs.existsSync(r)) {
-          validRoots.push(r)
-        }
-      } catch {}
-    }
+        return fs.existsSync(r)
+      } catch {
+        return false
+      }
+    })
+    existingRoots.sort((a, b) => a.length - b.length)
 
-    const ignoredFolderNames = new Set([
-      'node_modules', '.git', '.vscode', 'appdata', '$recycle.bin',
-      'system volume information', '.gradle', '.cache', '.android',
-      'windows', 'program files', 'program files (x86)', 'ansel',
-      '.antigravity-ide', '.copilot', '.gemini', '.sbx-denybin'
-    ])
+    const validRoots: string[] = []
+    for (const r of existingRoots) {
+      const normR = (process.platform === 'win32' ? r.toLowerCase() : r).replace(/[\\/]+$/, '')
+      const isCovered = validRoots.some((parent) => {
+        const normP = (process.platform === 'win32' ? parent.toLowerCase() : parent).replace(/[\\/]+$/, '')
+        return normR === normP || normR.startsWith(normP + path.sep)
+      })
+      if (!isCovered) {
+        validRoots.push(r)
+      }
+    }
 
     const foundFiles: any[] = []
     const seenPaths = new Set<string>()
-    let yieldCounter = 0
+    const queue: Array<{ dir: string; depth: number }> = validRoots.map((dir) => ({ dir, depth: 0 }))
+    let activeWorkers = 0
+    const MAX_WORKERS = 8
+    const MAX_DEPTH = 12
 
-    for (const root of validRoots) {
-      const queue: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }]
+    await new Promise<void>((resolve) => {
+      const pump = () => {
+        while (activeWorkers < MAX_WORKERS && queue.length > 0) {
+          const item = queue.shift()!
+          activeWorkers++
+          ;(async () => {
+            try {
+              const entries = await fs.promises.readdir(item.dir, { withFileTypes: true })
+              for (const entry of entries) {
+                if (entry.isSymbolicLink()) continue
+                const lowerName = entry.name.toLowerCase()
 
-      while (queue.length > 0) {
-        const { dir, depth } = queue.shift()!
-        yieldCounter++
-        if (yieldCounter % 40 === 0) {
-          await new Promise((r) => setImmediate(r))
-        }
-
-        try {
-          const entries = await fs.promises.readdir(dir, { withFileTypes: true })
-          for (const entry of entries) {
-            if (entry.isSymbolicLink()) continue
-            const lowerName = entry.name.toLowerCase()
-
-            if (entry.isDirectory()) {
-              if (depth < 4 && !ignoredFolderNames.has(lowerName) && !entry.name.startsWith('.')) {
-                queue.push({ dir: path.join(dir, entry.name), depth: depth + 1 })
-              }
-            } else if (entry.isFile()) {
-              const ext = path.extname(entry.name).toLowerCase()
-              if (targetExts.has(ext)) {
-                const fullPath = path.join(dir, entry.name)
-                if (!seenPaths.has(fullPath)) {
-                  seenPaths.add(fullPath)
-                  try {
-                    const stats = await fs.promises.stat(fullPath)
-                    foundFiles.push({
-                      name: entry.name,
-                      path: fullPath,
-                      size: stats.size,
-                      type: 'file',
-                      extension: ext,
-                      modified: stats.mtime,
-                      created: stats.birthtime,
-                      isHidden: entry.name.startsWith('.'),
-                    })
-                  } catch {}
+                if (entry.isDirectory()) {
+                  if (item.depth < MAX_DEPTH && !ignoredFolderNames.has(lowerName) && !entry.name.startsWith('.')) {
+                    queue.push({ dir: path.join(item.dir, entry.name), depth: item.depth + 1 })
+                  }
+                } else if (entry.isFile()) {
+                  const ext = path.extname(entry.name).toLowerCase()
+                  if (targetExts.has(ext)) {
+                    const fullPath = path.join(item.dir, entry.name)
+                    const dedupeKey = process.platform === 'win32' ? fullPath.toLowerCase() : fullPath
+                    if (!seenPaths.has(dedupeKey)) {
+                      seenPaths.add(dedupeKey)
+                      try {
+                        const stats = await fs.promises.stat(fullPath)
+                        foundFiles.push({
+                          name: entry.name,
+                          path: fullPath,
+                          size: stats.size,
+                          type: 'file',
+                          extension: ext,
+                          modified: stats.mtime,
+                          created: stats.birthtime,
+                          isHidden: entry.name.startsWith('.'),
+                        })
+                      } catch {}
+                    }
+                  }
                 }
               }
+            } catch {
+              // Skip unreadable directories
+            } finally {
+              activeWorkers--
+              if (queue.length === 0 && activeWorkers === 0) {
+                resolve()
+              } else {
+                pump()
+              }
             }
-          }
-        } catch {
-          // Skip unreadable directories
+          })()
+        }
+        if (queue.length === 0 && activeWorkers === 0) {
+          resolve()
         }
       }
-    }
+      pump()
+    })
 
     // Sort newest modified first
     foundFiles.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime())

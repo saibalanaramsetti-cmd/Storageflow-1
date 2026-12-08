@@ -1,6 +1,10 @@
 import fs from 'fs'
 import path from 'path'
+import { exec } from 'child_process'
+import { promisify } from 'util'
 import { BrowserWindow } from 'electron'
+
+const execAsync = promisify(exec)
 
 export interface FolderFileItem {
   name: string
@@ -91,7 +95,14 @@ export class StorageScanner {
           const full = path.join(current, item.name)
           try {
             if (item.isDirectory()) {
-              if (item.name === '$RECYCLE.BIN' || item.name === 'System Volume Information') continue
+              const lowerName = item.name.toLowerCase()
+              if (
+                lowerName === '$recycle.bin' ||
+                lowerName === 'system volume information' ||
+                lowerName === 'application data'
+              ) {
+                continue
+              }
               folderCount++
               queue.push(full)
             } else if (item.isFile()) {
@@ -150,13 +161,34 @@ export class StorageScanner {
 
       const getFileTypeCategory = (ext: string): string => {
         const clean = ext.toLowerCase().replace('.', '')
-        if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(clean)) return 'Images'
-        if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(clean)) return 'Videos'
-        if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'].includes(clean)) return 'Audio'
-        if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf'].includes(clean)) return 'Documents'
+        if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif', 'heic', 'tiff', 'tif'].includes(clean)) return 'Images'
+        if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'm4v', '3gp', 'rmvb', 'ogv', 'mts', 'm2ts', 'mpg', 'mpeg'].includes(clean)) return 'Videos'
+        if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'wma', 'opus'].includes(clean)) return 'Audio'
+        if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'csv', 'md'].includes(clean)) return 'Documents'
         if (['zip', 'rar', 'gz', 'tar', '7z', 'bz2', 'iso'].includes(clean)) return 'Archives'
         if (['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'cpp', 'c', 'h', 'css', 'html', 'json'].includes(clean)) return 'Code'
         return 'Other'
+      }
+
+      // Fallback to `cmd /c dir /a:-d` when Windows locks system files (pagefile.sys, hiberfil.sys, swapfile.sys) with EPERM/EBUSY
+      const getLockedDirFileSizes = async (dirPath: string): Promise<Map<string, number>> => {
+        const map = new Map<string, number>()
+        if (process.platform !== 'win32') return map
+        try {
+          const { stdout } = await execAsync(`cmd /c dir /a:-d "${dirPath}"`, { timeout: 3000 })
+          for (const line of stdout.split(/\r?\n/)) {
+            // Matches lines like: 08-12-2026  16:22     6,747,738,112 hiberfil.sys
+            const match = line.match(/^\d{2}[-/]\d{2}[-/]\d{4}\s+\d{2}:\d{2}(?:\s+[AP]M)?\s+([\d,]+)\s+(.+)$/i)
+            if (match) {
+              const sizeNum = Number(match[1].replace(/,/g, ''))
+              const fileName = match[2].trim().toLowerCase()
+              if (!Number.isNaN(sizeNum) && fileName) {
+                map.set(fileName, sizeNum)
+              }
+            }
+          }
+        } catch {}
+        return map
       }
 
       // Memory-bounded insertion helpers (avoids keeping hundreds of thousands of objects in RAM)
@@ -224,6 +256,8 @@ export class StorageScanner {
 
         try {
           const entries = await fs.promises.readdir(dirPath, { withFileTypes: true })
+          const childDirs: Array<{ name: string; fullPath: string }> = []
+          let lockedSizesCache: Map<string, number> | null = null
 
           for (const entry of entries) {
             if (this.isCancelled) break
@@ -235,41 +269,37 @@ export class StorageScanner {
               }
 
               if (entry.isDirectory()) {
-                // Avoid scanning system junctions, cycles, and protected volumes
+                // Avoid scanning system junctions, cycles, and protected volumes (keep AppData so full user disk is counted)
                 const lowerName = entry.name.toLowerCase()
                 if (
                   lowerName === '$recycle.bin' ||
                   lowerName === 'system volume information' ||
-                  lowerName === 'application data' ||
-                  lowerName === 'appdata'
+                  lowerName === 'application data'
                 ) {
                   continue
                 }
 
                 totalFolders++
-                if (depth < maxDepth) {
-                  const subNode = await scanDir(fullPath, depth + 1)
-                  dirTotalSize += subNode.size
-                  dirTotalFiles += subNode.fileCount
-                  subfolders.push(subNode)
-                  trackLargestFolder({
-                    name: entry.name,
-                    path: fullPath,
-                    size: subNode.size,
-                    fileCount: subNode.fileCount
-                  })
-                } else {
-                  // If beyond display depth, compute full recursive size
-                  const deep = await this.quickCalc(fullPath)
-                  dirTotalSize += deep.size
-                  dirTotalFiles += deep.fileCount
-                  totalSize += deep.size
-                  totalFiles += deep.fileCount
-                  totalFolders += deep.folderCount
-                }
+                childDirs.push({ name: entry.name, fullPath })
               } else if (entry.isFile()) {
-                const stats = await fs.promises.stat(fullPath)
-                const fileSize = stats.size
+                let fileSize = -1
+                try {
+                  const stats = await fs.promises.stat(fullPath)
+                  fileSize = stats.size
+                } catch (statErr: any) {
+                  if (statErr?.code === 'EPERM' || statErr?.code === 'EBUSY' || statErr?.code === 'EACCES') {
+                    if (!lockedSizesCache) {
+                      lockedSizesCache = await getLockedDirFileSizes(dirPath)
+                    }
+                    const fallbackSize = lockedSizesCache.get(entry.name.toLowerCase())
+                    if (typeof fallbackSize === 'number') {
+                      fileSize = fallbackSize
+                    }
+                  }
+                }
+
+                if (fileSize < 0) continue
+
                 const ext = path.extname(entry.name).toLowerCase()
                 const category = getFileTypeCategory(ext)
 
@@ -310,6 +340,36 @@ export class StorageScanner {
               lastProgressReport = Date.now()
               window.webContents.send('analyzer:progress', this.currentProgress)
             }
+          }
+
+          // Traverse subdirectories in parallel batches of 6 for high-speed disk scanning
+          const BATCH_SIZE = 6
+          for (let i = 0; i < childDirs.length && !this.isCancelled; i += BATCH_SIZE) {
+            const batch = childDirs.slice(i, i + BATCH_SIZE)
+            await Promise.all(
+              batch.map(async (child) => {
+                if (this.isCancelled) return
+                if (depth < maxDepth) {
+                  const subNode = await scanDir(child.fullPath, depth + 1)
+                  dirTotalSize += subNode.size
+                  dirTotalFiles += subNode.fileCount
+                  subfolders.push(subNode)
+                  trackLargestFolder({
+                    name: child.name,
+                    path: child.fullPath,
+                    size: subNode.size,
+                    fileCount: subNode.fileCount
+                  })
+                } else {
+                  const deep = await this.quickCalc(child.fullPath)
+                  dirTotalSize += deep.size
+                  dirTotalFiles += deep.fileCount
+                  totalSize += deep.size
+                  totalFiles += deep.fileCount
+                  totalFolders += deep.folderCount
+                }
+              })
+            )
           }
         } catch {
           // Directory permission error

@@ -6,7 +6,32 @@ import os from 'os'
 import { exec, execSync } from 'child_process'
 import { promisify } from 'util'
 import { storageScanner } from './ipc/storageScanner.js'
-import { transferServer } from '../server/transferServer.js'
+
+let _transferServer: any = null
+async function getTransferServer() {
+  if (!_transferServer) {
+    const mod = await import('../server/transferServer.js')
+    _transferServer = mod.transferServer
+    _transferServer.setCallbacks({
+      onProgress: (data: any) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('transfer:progress', data)
+        }
+      },
+      onDeviceConnected: (device: any) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('transfer:deviceConnected', device)
+        }
+      },
+      onDeviceDisconnected: (deviceId: string) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('transfer:deviceDisconnected', deviceId)
+        }
+      }
+    })
+  }
+  return _transferServer
+}
 
 const execAsync = promisify(exec)
 
@@ -55,11 +80,7 @@ function createWindow() {
       webSecurity: false,
       backgroundThrottling: true,
     },
-    show: false,
-  })
-
-  win.once('ready-to-show', () => {
-    win?.show()
+    show: true,
   })
 
   if (VITE_DEV_SERVER_URL) {
@@ -67,29 +88,12 @@ function createWindow() {
   } else {
     win.loadFile(path.join(RENDERER_DIST, 'index.html'))
   }
-
-  // Hook transfer server events to notify window
-  transferServer.setCallbacks({
-    onProgress: (data) => {
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('transfer:progress', data)
-      }
-    },
-    onDeviceConnected: (device) => {
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('transfer:deviceConnected', device)
-      }
-    },
-    onDeviceDisconnected: (deviceId) => {
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('transfer:deviceDisconnected', deviceId)
-      }
-    }
-  })
 }
 
 app.on('window-all-closed', () => {
-  transferServer.stop()
+  if (_transferServer) {
+    _transferServer.stop()
+  }
   if (process.platform !== 'darwin') {
     app.quit()
     win = null
@@ -977,59 +981,24 @@ ipcMain.handle('fs:getDrives', async () => {
     }
   }
 
-  // Windows Dynamic Hardware Detection (Non-blocking):
+  // Windows Dynamic Hardware Detection (Fast native statfsSync first, PowerShell fallback):
   const detectedDrives: any[] = []
 
-  // 1. Asynchronously query .NET System.IO.DriveInfo (fast & universal)
-  try {
-    const psScript = '[System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady } | Select-Object Name, VolumeLabel, TotalSize, TotalFreeSpace, DriveFormat | ConvertTo-Json'
-    const { stdout: psOut } = await execAsync(`powershell -NoProfile -Command "${psScript}"`, { timeout: 3500 })
-    const parsed = JSON.parse(psOut)
-    const list = Array.isArray(parsed) ? parsed : [parsed]
-    for (const item of list) {
-      if (item && item.Name) {
-        const driveLetter = item.Name.replace('\\', '').toUpperCase()
-        const label = item.VolumeLabel && item.VolumeLabel.trim() ? item.VolumeLabel.trim() : 'Local Disk'
-        const total = item.TotalSize || 0
-        const free = item.TotalFreeSpace || 0
-        const used = Math.max(0, total - free)
-        if (total > 0) {
-          detectedDrives.push({
-            letter: driveLetter,
-            label,
-            total,
-            free,
-            used,
-            fileSystem: item.DriveFormat || 'NTFS',
-          })
-        }
-      }
-    }
-  } catch {}
-
-  // 2. Fallback to drive letters if needed
-  if (detectedDrives.length === 0) {
-    const letters = 'CDEFGHIJKLMNOPQRSTUVWXYZAB'.split('')
+  // 1. Instant native Node statfsSync check (< 5ms, no PowerShell startup delay)
+  if (typeof (fs as any).statfsSync === 'function') {
+    const letters = 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
     for (const letter of letters) {
       const rootPath = `${letter}:\\`
       try {
         if (fs.existsSync(rootPath)) {
-          let total = 0
-          let free = 0
-          let used = 0
-          try {
-            if (typeof (fs as any).statfsSync === 'function') {
-              const stats = (fs as any).statfsSync(rootPath)
-              total = Number(stats.blocks) * Number(stats.bsize)
-              free = Number(stats.bavail) * Number(stats.bsize)
-              used = Math.max(0, total - free)
-            }
-          } catch {}
-
+          const stats = (fs as any).statfsSync(rootPath)
+          const total = Number(stats.blocks) * Number(stats.bsize)
+          const free = Number(stats.bavail) * Number(stats.bsize)
+          const used = Math.max(0, total - free)
           if (total > 0) {
             detectedDrives.push({
               letter: `${letter}:`,
-              label: 'Local Disk',
+              label: letter === 'C' ? 'System' : 'Local Disk',
               total,
               free,
               used,
@@ -1039,6 +1008,35 @@ ipcMain.handle('fs:getDrives', async () => {
         }
       } catch {}
     }
+  }
+
+  // 2. Fallback to .NET System.IO.DriveInfo via PowerShell only if native statfs found nothing
+  if (detectedDrives.length === 0) {
+    try {
+      const psScript = '[System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady } | Select-Object Name, VolumeLabel, TotalSize, TotalFreeSpace, DriveFormat | ConvertTo-Json'
+      const { stdout: psOut } = await execAsync(`powershell -NoProfile -Command "${psScript}"`, { timeout: 3500 })
+      const parsed = JSON.parse(psOut)
+      const list = Array.isArray(parsed) ? parsed : [parsed]
+      for (const item of list) {
+        if (item && item.Name) {
+          const driveLetter = item.Name.replace('\\', '').toUpperCase()
+          const label = item.VolumeLabel && item.VolumeLabel.trim() ? item.VolumeLabel.trim() : 'Local Disk'
+          const total = item.TotalSize || 0
+          const free = item.TotalFreeSpace || 0
+          const used = Math.max(0, total - free)
+          if (total > 0) {
+            detectedDrives.push({
+              letter: driveLetter,
+              label,
+              total,
+              free,
+              used,
+              fileSystem: item.DriveFormat || 'NTFS',
+            })
+          }
+        }
+      }
+    } catch {}
   }
 
   detectedDrives.sort((a, b) => a.letter.localeCompare(b.letter))
@@ -1109,37 +1107,56 @@ ipcMain.handle('analyzer:getStatus', () => {
   return storageScanner.getStatus()
 })
 
-// Wireless Transfer Server
+// Wireless Transfer Server (lazy-loaded on demand so app startup is instant)
 ipcMain.handle('transfer:start', async (_, port?: number, downloadDir?: string) => {
-  return await transferServer.start(port || 52140, downloadDir)
+  const srv = await getTransferServer()
+  return await srv.start(port || 52140, downloadDir)
 })
 
 ipcMain.handle('transfer:stop', async () => {
-  const stopped = await transferServer.stop()
+  if (!_transferServer) return { success: true }
+  const stopped = await _transferServer.stop()
   return { success: stopped }
 })
 
 ipcMain.handle('transfer:getStatus', () => {
-  return { success: true, data: transferServer.getStatus() }
+  if (!_transferServer) {
+    return {
+      success: true,
+      data: {
+        isRunning: false,
+        port: 52140,
+        connectedDevices: [],
+        history: [],
+        sharedFiles: [],
+        downloadDir: path.join(os.homedir(), 'Downloads', 'StorageFlow'),
+      },
+    }
+  }
+  return { success: true, data: _transferServer.getStatus() }
 })
 
-ipcMain.handle('transfer:setDownloadDir', (_, dirPath: string) => {
-  const success = transferServer.setDownloadDir(dirPath)
+ipcMain.handle('transfer:setDownloadDir', async (_, dirPath: string) => {
+  const srv = await getTransferServer()
+  const success = srv.setDownloadDir(dirPath)
   return { success }
 })
 
-ipcMain.handle('transfer:addSharedFile', (_, filePath: string) => {
-  const success = transferServer.addSharedFile(filePath)
+ipcMain.handle('transfer:addSharedFile', async (_, filePath: string) => {
+  const srv = await getTransferServer()
+  const success = srv.addSharedFile(filePath)
   return { success }
 })
 
-ipcMain.handle('transfer:removeSharedFile', (_, fileId: string) => {
-  const success = transferServer.removeSharedFile(fileId)
+ipcMain.handle('transfer:removeSharedFile', async (_, fileId: string) => {
+  const srv = await getTransferServer()
+  const success = srv.removeSharedFile(fileId)
   return { success }
 })
 
 ipcMain.handle('transfer:getSharedFiles', () => {
-  return { success: true, data: transferServer.getSharedFiles() }
+  if (!_transferServer) return { success: true, data: [] }
+  return { success: true, data: _transferServer.getSharedFiles() }
 })
 
 // System info and Quick Access Paths

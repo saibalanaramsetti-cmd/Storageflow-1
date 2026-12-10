@@ -60,18 +60,25 @@ export function Dashboard() {
         setDisplayName(savedName)
       }
 
-      // 1. Get real drives & connected portable devices (phones/tablets)
-      const drivesResult = await window.electronAPI?.fs.getDrives()
-      if (drivesResult?.success && drivesResult.data) {
-        setDrives(drivesResult.data)
+      // 1. Fetch drives, system info, transfer status, and connected devices in parallel
+      const [drivesSettled, sysSettled, transferSettled, devSettled] = await Promise.allSettled([
+        window.electronAPI?.fs.getDrives(),
+        window.electronAPI?.system.getInfo(),
+        window.electronAPI?.transfer.getStatus(),
+        window.electronAPI?.fs.getConnectedDevices(),
+      ])
+
+      if (drivesSettled.status === 'fulfilled' && drivesSettled.value?.success && drivesSettled.value.data) {
+        setDrives(drivesSettled.value.data)
       }
-      const devResult = await window.electronAPI?.fs.getConnectedDevices()
-      if (devResult?.success && devResult.data) {
-        setPortableDevices(devResult.data)
+      if (devSettled.status === 'fulfilled' && devSettled.value?.success && devSettled.value.data) {
+        setPortableDevices(devSettled.value.data)
+      }
+      if (transferSettled.status === 'fulfilled' && transferSettled.value?.success && transferSettled.value.data) {
+        setConnectedDevices(transferSettled.value.data.connectedDevices || [])
       }
 
-      // 2. Get real system info
-      const sysResult = await window.electronAPI?.system.getInfo()
+      const sysResult = sysSettled.status === 'fulfilled' ? sysSettled.value : null
       if (sysResult?.success && sysResult.data) {
         setSysInfo(sysResult.data)
         if (!savedName && sysResult.data.username) {
@@ -82,8 +89,7 @@ export function Dashboard() {
         }
       }
 
-      // 3. Scan recent files from real user folders in parallel
-      const home = sysResult?.data?.homeDir || ''
+      // 2. Scan recent files from real user folders in parallel
       const foldersToScan = [
         sysResult?.data?.quickPaths?.desktop,
         sysResult?.data?.quickPaths?.downloads,
@@ -115,12 +121,6 @@ export function Dashboard() {
       foundFiles.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime())
       setRecentFiles(foundFiles.slice(0, 8))
       setFileTypeStats(typeCounts)
-
-      // 4. Get transfer status & connected devices
-      const transferStatus = await window.electronAPI?.transfer.getStatus()
-      if (transferStatus?.success && transferStatus.data) {
-        setConnectedDevices(transferStatus.data.connectedDevices || [])
-      }
     } catch (e) {
       console.error(e)
     } finally {

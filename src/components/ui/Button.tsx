@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import React, { ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 
@@ -15,16 +14,19 @@ interface ButtonProps {
 }
 
 const variants = {
-  primary: 'text-white shadow-md shadow-blue-500/20 hover:brightness-110 font-semibold',
-  secondary: 'text-gray-800 dark:text-gray-200 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 border border-black/10 dark:border-white/10',
-  danger: 'text-white bg-red-600/90 hover:bg-red-500 shadow-md shadow-red-500/20',
-  ghost: 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5',
+  primary:
+    'bg-[#171717] text-white hover:bg-[#262626] dark:bg-[#ededed] dark:text-[#141415] dark:hover:bg-white font-medium',
+  secondary:
+    'text-gray-800 dark:text-[#ededed] bg-black/5 dark:bg-[#232325] hover:bg-black/10 dark:hover:bg-[#2c2c2f] border border-black/10 dark:border-white/[0.08]',
+  danger: 'text-white bg-[#dc2626] hover:bg-[#b91c1c] dark:bg-[#e5484d] dark:hover:bg-[#dc2626]',
+  ghost:
+    'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5',
 }
 
 const sizes = {
-  sm: 'px-2.5 py-1.5 text-xs rounded-lg',
-  md: 'px-3.5 py-2 text-sm rounded-xl',
-  lg: 'px-5 py-2.5 text-base rounded-xl',
+  sm: 'h-8 px-3 text-xs rounded-lg',
+  md: 'h-9 px-4 text-sm rounded-lg',
+  lg: 'h-11 px-5 text-sm rounded-lg',
 }
 
 export function Button({
@@ -38,26 +40,17 @@ export function Button({
   icon,
   title,
 }: ButtonProps) {
-  const bgStyle =
-    variant === 'primary'
-      ? { background: 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)' }
-      : undefined
-
   return (
-    <motion.button
-      whileHover={{ scale: disabled || loading ? 1 : 1.02 }}
-      whileTap={{ scale: disabled || loading ? 1 : 0.98 }}
+    <button
       onClick={onClick}
       disabled={disabled || loading}
       title={title}
-      className={`inline-flex items-center justify-center gap-2 font-medium transition-all ${variants[variant]} ${sizes[size]} ${
+      className={`inline-flex items-center justify-center gap-2 font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] ${variants[variant]} ${sizes[size]} ${
         disabled || loading ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'
       } ${className}`}
-      style={bgStyle}
     >
-      {loading ? <Loader2 size={15} className="animate-spin" /> : icon}
+      {loading ? <Loader2 size={15} strokeWidth={1.5} className="animate-spin" /> : icon}
       {children}
-    </motion.button>
+    </button>
   )
 }
-

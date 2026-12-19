@@ -9,40 +9,25 @@ export function TitleBar() {
 
   return (
     <div
-      className="drag-region flex items-center justify-between h-10 px-4 border-b flex-shrink-0 select-none z-50 transition-colors"
+      className="drag-region flex items-center justify-between h-10 px-4 border-b flex-shrink-0 select-none z-50"
       style={{
-        background: theme === 'light' ? 'rgba(255, 255, 255, 0.95)' : 'rgba(10, 10, 15, 0.95)',
-        borderColor: theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.05)',
-        backdropFilter: 'blur(20px)',
+        backgroundColor: 'var(--bg-deep)',
+        borderColor: 'var(--border-hairline)',
       }}
     >
-      <div className="no-drag flex items-center gap-2.5">
-        <div
-          className="w-6 h-6 rounded-lg flex items-center justify-center shadow-md shadow-blue-500/20"
-          style={{ background: 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)' }}
-        >
-          <Layers size={13} className="text-white" />
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-bold tracking-tight text-white">StorageFlow</span>
-          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-blue-500/20 text-blue-500 border border-blue-500/30">
-            v1.1 PRO
-          </span>
-        </div>
+      <div className="no-drag flex items-center gap-2">
+        <Layers size={16} strokeWidth={1.5} className="text-blue-500" />
+        <span className="text-xs font-semibold tracking-tight text-white">StorageFlow</span>
+        <span className="text-[11px] font-mono tabular text-gray-500">2.0</span>
       </div>
 
-      <div className="text-[11px] text-gray-500 font-medium tracking-wide hidden md:block">
-        High Performance File Management System
-      </div>
-
-      <div className="no-drag flex items-center gap-1.5">
-        {/* Quick Theme Switcher */}
+      <div className="no-drag flex items-center gap-1">
         <button
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-black/5 dark:hover:bg-white/10 text-gray-400 hover:text-amber-500"
+          className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-black/5 dark:hover:bg-white/10 text-gray-400 hover:text-white"
         >
-          {theme === 'dark' ? <Sun size={14} className="text-amber-400" /> : <Moon size={14} className="text-blue-600" />}
+          {theme === 'dark' ? <Sun size={15} strokeWidth={1.5} /> : <Moon size={15} strokeWidth={1.5} />}
         </button>
 
         <div className="w-[1px] h-3.5 bg-gray-400/20 mx-1" />
@@ -52,24 +37,23 @@ export function TitleBar() {
           title="Minimize"
           className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-black/5 dark:hover:bg-white/10 text-gray-400 hover:text-white"
         >
-          <Minus size={13} />
+          <Minus size={14} strokeWidth={1.5} />
         </button>
         <button
           onClick={maximize}
           title="Maximize"
           className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-black/5 dark:hover:bg-white/10 text-gray-400 hover:text-white"
         >
-          <Square size={11} />
+          <Square size={12} strokeWidth={1.5} />
         </button>
         <button
           onClick={close}
           title="Close"
-          className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-red-500/80 text-gray-400 hover:text-white"
+          className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-red-600 text-gray-400 hover:text-white"
         >
-          <X size={13} />
+          <X size={14} strokeWidth={1.5} />
         </button>
       </div>
     </div>
   )
 }
-

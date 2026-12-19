@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import React, { ReactNode } from 'react'
 
 interface CardProps {
@@ -11,14 +10,14 @@ interface CardProps {
 
 export function Card({ children, className = '', onClick, hover = false, style }: CardProps) {
   return (
-    <motion.div
-      whileHover={hover ? { scale: 1.01, y: -2 } : {}}
+    <div
       onClick={onClick}
-      className={`glass-card p-4 transition-shadow ${hover ? 'cursor-pointer hover:shadow-lg hover:shadow-black/20' : ''} ${className}`}
+      className={`glass-card p-5 ${
+        hover ? 'cursor-pointer hover:border-white/15 dark:hover:border-white/15' : ''
+      } ${className}`}
       style={style}
     >
       {children}
-    </motion.div>
+    </div>
   )
 }
-

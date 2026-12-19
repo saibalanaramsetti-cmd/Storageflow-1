@@ -3,26 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #0a0a0f;
-  --bg-secondary: #111118;
-  --bg-tertiary: #1a1a25;
-  --text-primary: #f0f0f5;
-  --text-secondary: #9090a0;
-  --text-muted: #5a5a70;
-  --accent-blue: #4f8ef7;
-  --accent-purple: #8b5cf6;
-  --accent-green: #10b981;
-  --accent-orange: #f59e0b;
-  --accent-red: #ef4444;
+  --bg-deep: #0f0f10;
+  --bg-primary: #141415;
+  --bg-secondary: #19191b;
+  --bg-tertiary: #232325;
+  --border-hairline: rgba(237, 237, 237, 0.08);
+  --text-primary: #ededed;
+  --text-secondary: #a1a1a6;
+  --text-muted: #85858b;
+  --accent-blue: #3b82f6;
+  --accent-green: #4cc38a;
+  --accent-red: #e5484d;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .light {
-  --bg-primary: #f1f5f9;
+  --bg-deep: #f4f4f5;
+  --bg-primary: #fafafa;
   --bg-secondary: #ffffff;
-  --bg-tertiary: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
+  --bg-tertiary: #f4f4f5;
+  --border-hairline: rgba(23, 23, 23, 0.08);
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --accent-green: #16a34a;
+  --accent-red: #dc2626;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,87 +37,87 @@ html, body, #root { height: 100%; overflow: hidden; }
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+::-webkit-scrollbar-thumb { background: rgba(237, 237, 237, 0.14); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(237, 237, 237, 0.24); }
 
-.light ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); }
-.light ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.3); }
+.light ::-webkit-scrollbar-thumb { background: rgba(23, 23, 23, 0.16); }
+.light ::-webkit-scrollbar-thumb:hover { background: rgba(23, 23, 23, 0.28); }
 
 .glass {
-  background: rgba(255,255,255,0.05);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255,255,255,0.1);
-  transition: all 0.25s ease;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-hairline);
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
 }
 
 .glass-card {
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 16px;
-  transition: all 0.25s ease;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
 }
 
-/* Light Theme Component Overrides */
+/* Light Theme Overrides */
 .light .glass {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.06);
+  background: #ffffff;
+  border-color: rgba(23, 23, 23, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .light .glass-card {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.05);
+  background: #ffffff;
+  border-color: rgba(23, 23, 23, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .light .text-white {
-  color: #0f172a !important;
+  color: #171717 !important;
 }
 
 .light .text-gray-200,
 .light .text-gray-300 {
-  color: #1e293b !important;
+  color: #262626 !important;
 }
 
 .light .text-gray-400 {
-  color: #475569 !important;
+  color: #525252 !important;
 }
 
 .light .text-gray-500 {
-  color: #64748b !important;
+  color: #737373 !important;
 }
 
 .light .border-white\/5,
 .light .border-white\/10,
 .light .border-white\/15,
 .light .border-white\/20 {
-  border-color: rgba(0, 0, 0, 0.08) !important;
+  border-color: rgba(23, 23, 23, 0.08) !important;
 }
 
 .light .bg-white\/5 {
-  background-color: rgba(0, 0, 0, 0.04) !important;
+  background-color: rgba(23, 23, 23, 0.04) !important;
 }
 
 .light .bg-white\/10 {
-  background-color: rgba(0, 0, 0, 0.07) !important;
+  background-color: rgba(23, 23, 23, 0.07) !important;
 }
 
 .light .bg-white\/\[0\.02\],
 .light .bg-white\/\[0\.03\],
 .light .bg-white\/\[0\.04\] {
   background-color: #ffffff !important;
-  border-color: rgba(0, 0, 0, 0.08) !important;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  border-color: rgba(23, 23, 23, 0.08) !important;
 }
 
 .light .hover\:bg-white\/\[0\.06\]:hover,
@@ -120,94 +125,41 @@ body {
 .light .hover\:bg-white\/\[0\.08\]:hover,
 .light .hover\:bg-white\/5:hover,
 .light .hover\:bg-white\/10:hover {
-  background-color: rgba(0, 0, 0, 0.05) !important;
+  background-color: rgba(23, 23, 23, 0.05) !important;
 }
 
 .light input:not([type="checkbox"]):not([type="radio"]),
 .light select,
 .light textarea {
   background-color: #ffffff !important;
-  border-color: rgba(0, 0, 0, 0.15) !important;
-  color: #0f172a !important;
+  border-color: rgba(23, 23, 23, 0.14) !important;
+  color: #171717 !important;
 }
 
 .light input::placeholder {
-  color: #94a3b8 !important;
+  color: #a3a3a3 !important;
 }
 
 .light .bg-black\/40,
 .light .bg-black\/60,
 .light .bg-black\/70,
 .light .bg-black\/80 {
-  background-color: rgba(255, 255, 255, 0.95) !important;
-  color: #0f172a !important;
-  border-color: rgba(0, 0, 0, 0.1) !important;
-  box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.08);
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  color: #171717 !important;
+  border-color: rgba(23, 23, 23, 0.1) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
 }
 
 .light .bg-black\/70 button,
 .light .bg-black\/40 button {
-  color: #334155 !important;
+  color: #525252 !important;
 }
 
 .light .bg-black\/70 button:hover,
 .light .bg-black\/40 button:hover {
-  color: #0f172a !important;
+  color: #171717 !important;
 }
 
-::selection { background: rgba(79,142,247,0.3); }
+::selection { background: rgba(59, 130, 246, 0.25); }
 .drag-region { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
-
-/* ==========================================================================
-   PERFORMANCE PROFILES & ADAPTIVE HARDWARE ACCELERATION
-   ========================================================================== */
-
-/* Low-End Profile: Lowers GPU composition, eliminates heavy blurs, and speeds up rendering on Intel UHD / Dual-Core */
-.profile-low-end .glass {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(16, 16, 24, 0.97) !important;
-  box-shadow: none !important;
-}
-
-.profile-low-end .glass-card {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(20, 20, 30, 0.96) !important;
-  box-shadow: none !important;
-}
-
-.light.profile-low-end .glass {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(245, 247, 250, 0.98) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
-}
-
-.light.profile-low-end .glass-card {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: #ffffff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
-}
-
-.profile-low-end * {
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.05s !important;
-}
-
-/* Accessibility: Respect Windows Reduced Motion setting */
-@media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
-    animation-delay: -1ms !important;
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    background-attachment: initial !important;
-    scroll-behavior: auto !important;
-    transition-delay: 0s !important;
-    transition-duration: 0s !important;
-  }
-}
-

@@ -81,12 +81,11 @@ export function StorageAnalyzer() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <h1 className="text-2xl font-medium tracking-tight text-white">
             Storage Analyzer
-            <PieChart size={20} className="text-purple-400" />
           </h1>
           <p className="text-xs text-gray-400 mt-1">
-            Deep recursive disk usage inspection, largest folders identification & type distribution
+            Recursive disk usage inspection, largest folders, and file type distribution
           </p>
         </div>
 
@@ -96,18 +95,18 @@ export function StorageAnalyzer() {
               variant="danger"
               size="sm"
               onClick={handleCancelScan}
-              icon={<StopCircle size={14} />}
+              icon={<StopCircle size={14} strokeWidth={1.5} />}
             >
-              Cancel Scan
+              Cancel scan
             </Button>
           ) : (
             <Button
               variant="primary"
               size="sm"
               onClick={handleStartScan}
-              icon={<Play size={14} />}
+              icon={<Play size={14} strokeWidth={1.5} />}
             >
-              Start Deep Scan
+              Start deep scan
             </Button>
           )}
         </div>
@@ -116,8 +115,8 @@ export function StorageAnalyzer() {
       {/* Target Drive / Folder Selector */}
       <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-            Target Location:
+          <span className="text-xs text-gray-400">
+            Target location
           </span>
           <div className="flex items-center gap-2">
             {drives.map((d) => (
@@ -126,14 +125,14 @@ export function StorageAnalyzer() {
                 disabled={isScanning}
                 onClick={() => setSelectedPath(d.letter.endsWith('\\') || d.letter.endsWith('/') ? d.letter : `${d.letter}\\`)}
                 title={d.label}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-all ${
+                className={`h-8 px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors duration-150 ${
                   selectedPath.toLowerCase().startsWith(d.letter.toLowerCase())
-                    ? 'bg-purple-600/30 border-purple-500/60 text-white shadow-md shadow-purple-500/20'
-                    : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
+                    ? 'bg-[#232325] border-blue-500/60 text-white'
+                    : 'bg-white/5 border-white/[0.08] text-gray-400 hover:text-white'
                 }`}
               >
-                <HardDrive size={13} />
-                {d.label || d.letter} ({formatBytes(d.total)})
+                <HardDrive size={14} strokeWidth={1.5} />
+                <span className="tabular">{d.label || d.letter} ({formatBytes(d.total)})</span>
               </button>
             ))}
           </div>
@@ -149,56 +148,50 @@ export function StorageAnalyzer() {
             disabled={isScanning}
             onClick={handleChooseFolder}
           >
-            Choose Folder...
+            Choose folder
           </Button>
         </div>
       </div>
 
       {/* Live Scan Progress Card */}
       {isScanning && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card p-5 border border-purple-500/30 bg-purple-950/10 space-y-4"
-        >
+        <div className="glass-card p-5 border border-blue-500/30 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-400">
-                <RotateCw size={16} className="animate-spin" />
-              </div>
+              <RotateCw size={16} strokeWidth={1.5} className="text-blue-500 animate-spin" />
               <div>
-                <h4 className="text-sm font-bold text-white">Analyzing Storage Hierarchy...</h4>
+                <h4 className="text-sm font-medium text-white">Analyzing storage hierarchy</h4>
                 <p className="text-xs text-gray-400 font-mono truncate max-w-xl">
                   {progress.currentPath}
                 </p>
               </div>
             </div>
-            <Badge color="#8b5cf6">Scanning Non-Blocking</Badge>
+            <Badge color="#3b82f6">Scanning</Badge>
           </div>
 
-          <ProgressBar value={100} color="#8b5cf6" height={6} className="animate-pulse" />
+          <ProgressBar value={100} color="#3b82f6" height={4} />
 
-          <div className="grid grid-cols-3 gap-4 pt-2 text-center text-xs">
-            <div className="p-2.5 rounded-xl bg-white/5">
-              <span className="text-gray-400 block">Total Scanned Size</span>
-              <span className="text-base font-bold text-white">
+          <div className="grid grid-cols-3 gap-4 pt-2 text-center text-xs tabular">
+            <div className="p-3 rounded-lg bg-white/5">
+              <span className="text-gray-400 block">Scanned size</span>
+              <span className="text-base font-medium text-white">
                 {formatBytes(progress.scannedSize)}
               </span>
             </div>
-            <div className="p-2.5 rounded-xl bg-white/5">
-              <span className="text-gray-400 block">Files Processed</span>
-              <span className="text-base font-bold text-purple-300">
+            <div className="p-3 rounded-lg bg-white/5">
+              <span className="text-gray-400 block">Files processed</span>
+              <span className="text-base font-medium text-white">
                 {progress.scannedFiles.toLocaleString()}
               </span>
             </div>
-            <div className="p-2.5 rounded-xl bg-white/5">
-              <span className="text-gray-400 block">Directories Traversed</span>
-              <span className="text-base font-bold text-gray-200">
+            <div className="p-3 rounded-lg bg-white/5">
+              <span className="text-gray-400 block">Directories</span>
+              <span className="text-base font-medium text-white">
                 {progress.scannedFolders.toLocaleString()}
               </span>
             </div>
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* Error alert */}

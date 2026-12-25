@@ -907,15 +907,83 @@ ipcMain.handle('fs:readFile', async (_, filePath: string) => {
   }
 })
 
+const videoThumbCache = new Map<string, string>()
+let resolvedFfmpegPath: string | null | undefined = undefined
+
+function getFfmpegPath(): string | null {
+  if (resolvedFfmpegPath !== undefined) return resolvedFfmpegPath
+  const candidates = [
+    'C:\\ffmpeg\\bin\\ffmpeg.exe',
+    'C:\\ffmpeg\\ffmpeg.exe',
+    'ffmpeg',
+  ]
+  for (const c of candidates) {
+    if (c === 'ffmpeg') {
+      resolvedFfmpegPath = 'ffmpeg'
+      return resolvedFfmpegPath
+    }
+    try {
+      if (fs.existsSync(c)) {
+        resolvedFfmpegPath = c
+        return resolvedFfmpegPath
+      }
+    } catch {}
+  }
+  resolvedFfmpegPath = null
+  return null
+}
+
 ipcMain.handle('fs:getThumbnail', async (_, filePath: string) => {
   try {
     const ext = path.extname(filePath).toLowerCase()
-    const isImage = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.bmp', '.ico'].includes(ext)
-    if (!isImage) return { success: false }
-    const buf = await fs.promises.readFile(filePath)
-    const base64 = buf.toString('base64')
-    const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.png' ? 'image/png' : 'image/jpeg'
-    return { success: true, data: `data:${mime};base64,${base64}` }
+    const isImage = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif', '.jfif'].includes(ext)
+    if (isImage) {
+      const buf = await fs.promises.readFile(filePath)
+      const base64 = buf.toString('base64')
+      const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.png' ? 'image/png' : 'image/jpeg'
+      return { success: true, data: `data:${mime};base64,${base64}` }
+    }
+
+    const isVideo = [
+      '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
+      '.3gp', '.3g2', '.rmvb', '.rm', '.vob', '.ogv', '.mts', '.m2ts',
+      '.mpg', '.mpeg', '.f4v', '.asf', '.divx', '.mxf', '.wtv'
+    ].includes(ext)
+    if (!isVideo) return { success: false }
+
+    const cached = videoThumbCache.get(filePath)
+    if (cached) return { success: true, data: cached }
+
+    const ffmpegBin = getFfmpegPath()
+    if (!ffmpegBin) return { success: false }
+
+    const outPath = path.join(
+      os.tmpdir(),
+      `sf_thumb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`
+    )
+    try {
+      await execAsync(
+        `"${ffmpegBin}" -ss 1 -i "${filePath}" -vframes 1 -vf "scale=320:-1" -q:v 5 -y "${outPath}"`,
+        { timeout: 6000 }
+      )
+      if (fs.existsSync(outPath)) {
+        const buf = await fs.promises.readFile(outPath)
+        fs.promises.unlink(outPath).catch(() => {})
+        if (buf.length > 0) {
+          const dataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`
+          if (videoThumbCache.size > 400) {
+            const firstKey = videoThumbCache.keys().next().value
+            if (firstKey) videoThumbCache.delete(firstKey)
+          }
+          videoThumbCache.set(filePath, dataUrl)
+          return { success: true, data: dataUrl }
+        }
+      }
+    } catch {
+      fs.promises.unlink(outPath).catch(() => {})
+    }
+
+    return { success: false }
   } catch {
     return { success: false }
   }
